@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local runs (never commit .dev.vars)
+BETTER_AUTH_SECRET=replace-with-a-32-char-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+NEON_URL=postgresql://user:password@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require
