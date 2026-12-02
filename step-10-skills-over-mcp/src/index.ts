@@ -1,0 +1,749 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { McpServer } from "@modelcontextprotocol/server";
+import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
+import {
+  oauthProviderAuthServerMetadata,
+  oauthProviderOpenIdConfigMetadata,
+} from "@better-auth/oauth-provider";
+import { createMcpHandler } from "agents/mcp/server";
+import { z } from "zod";
+import { createAuth } from "./auth";
+import { renderConsentPage, renderSignInPage } from "./auth-pages";
+import {
+  COMPANY_PLAYBOOK_URI,
+  SHARED_MONTHLY_SALES_REVIEW_MD,
+  SHARED_SKILL_URI,
+  getCompanyPlaybook,
+  listAvailableSkills,
+  renderCompanyPlaybookSkill,
+  saveCompanyPlaybook,
+} from "./skills";
+import ordersTableHtml from "./widgets/dist/orders-table";
+import salesChartHtml from "./widgets/dist/sales-chart";
+import orderFormHtml from "./widgets/dist/order-form";
+import {
+  ABSTAIN_THRESHOLD,
+  chunkByLines,
+  embedWithWorkersAi,
+  formatVectorLiteral,
+  type Embedder,
+  type SearchHit,
+} from "./retrieval";
+import {
+  resolveTenantContext,
+  withTenantDb,
+  type SqlTx,
+  type TenantContext,
+  type TxExecutor,
+} from "./tenant";
+
+interface RequestContext {
+  env: Env;
+  tenant: TenantContext;
+  txExecutor?: TxExecutor;
+  embedder?: Embedder;
+}
+
+const requestStorage = new AsyncLocalStorage<RequestContext>();
+
+function getContext(): RequestContext {
+  const ctx = requestStorage.getStore();
+  if (!ctx) throw new Error("Request context is missing.");
+  return ctx;
+}
+
+function runTx<T>(fn: (tx: SqlTx) => Promise<T>): Promise<T> {
+  const { env, tenant, txExecutor } = getContext();
+  if (txExecutor) return txExecutor(tenant, fn);
+  return withTenantDb(env, tenant, fn);
+}
+
+function runEmbed(texts: string[]): Promise<number[][]> {
+  const { env, embedder } = getContext();
+  if (embedder) return embedder(texts);
+  return embedWithWorkersAi(env.AI, texts);
+}
+
+export function createServer(): McpServer {
+  const server = new McpServer({
+    name: "learn-mcp-step-10",
+    version: "0.1.0",
+  });
+
+  server.registerResource(
+    "Skill: monthly-sales-review",
+    SHARED_SKILL_URI,
+    {
+      description: "Shared Stockroom playbook for preparing a monthly sales review.",
+      mimeType: "text/markdown",
+      _meta: { cacheScope: "public" },
+    },
+    async () => ({
+      contents: [
+        {
+          uri: SHARED_SKILL_URI,
+          mimeType: "text/markdown",
+          text: SHARED_MONTHLY_SALES_REVIEW_MD,
+          _meta: { cacheScope: "public" },
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    "Skill: company-playbook",
+    COMPANY_PLAYBOOK_URI,
+    {
+      description: "Company-specific sales targets, payment terms, and sign-off rules.",
+      mimeType: "text/markdown",
+      _meta: { cacheScope: "private" },
+    },
+    async () => {
+      const { env, tenant } = getContext();
+      const playbook = await getCompanyPlaybook(env.CONFIG_KV, tenant.orgId);
+      return {
+        contents: [
+          {
+            uri: COMPANY_PLAYBOOK_URI,
+            mimeType: "text/markdown",
+            text: renderCompanyPlaybookSkill(tenant.orgId, playbook),
+            _meta: { cacheScope: "private" },
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "list_skills",
+    {
+      title: "List Available Skills",
+      description:
+        "List the shared and company-private skills available to the signed-in caller.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        cacheScope: z.literal("private"),
+        skills: z.array(
+          z.object({
+            name: z.string(),
+            uri: z.string(),
+            description: z.string(),
+            cacheScope: z.enum(["public", "private"]),
+            version: z.string(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: { cacheScope: "private" },
+    },
+    async () => {
+      const { tenant } = getContext();
+      const skills = listAvailableSkills(tenant);
+      return {
+        content: [
+          {
+            type: "text",
+            text: skills.map((s) => `${s.name} (${s.cacheScope}): ${s.uri}`).join("\n"),
+          },
+        ],
+        structuredContent: { cacheScope: "private" as const, skills },
+        _meta: { cacheScope: "private" },
+      };
+    },
+  );
+
+  server.registerTool(
+    "update_company_playbook",
+    {
+      title: "Update Company Playbook",
+      description:
+        "Admin-only: update the signed-in company's monthly sales target, payment terms, and sign-off rule for its private company-playbook skill.",
+      inputSchema: z.object({
+        monthlyTargetCents: z.number().int().min(1000).max(1_000_000_000),
+        paymentTerms: z.string().trim().min(2).max(120),
+        signOffRule: z.string().trim().min(2).max(200),
+      }),
+      outputSchema: z.object({
+        orgId: z.string(),
+        cacheScope: z.literal("private"),
+        monthlyTargetCents: z.number().int(),
+        paymentTerms: z.string(),
+        signOffRule: z.string(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: { cacheScope: "private" },
+    },
+    async ({ monthlyTargetCents, paymentTerms, signOffRule }) => {
+      const { env, tenant } = getContext();
+      if (tenant.role !== "admin") {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: "Forbidden: only a company admin can update the company playbook.",
+            },
+          ],
+        };
+      }
+      const saved = await saveCompanyPlaybook(env.CONFIG_KV, tenant, {
+        monthlyTargetCents,
+        paymentTerms,
+        signOffRule,
+      });
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Updated company-playbook for ${tenant.orgId}.`,
+          },
+        ],
+        structuredContent: {
+          orgId: tenant.orgId,
+          cacheScope: "private" as const,
+          monthlyTargetCents: saved.monthlyTargetCents,
+          paymentTerms: saved.paymentTerms,
+          signOffRule: saved.signOffRule,
+        },
+        _meta: { cacheScope: "private" },
+      };
+    },
+  );
+
+  const widgets = [
+    {
+      name: "Stockroom Orders Table",
+      uri: "ui://stockroom/orders-table.html",
+      description: "Interactive table of company orders with status filter.",
+      html: ordersTableHtml,
+    },
+    {
+      name: "Stockroom Sales Chart",
+      uri: "ui://stockroom/sales-chart.html",
+      description: "Revenue-by-status summary cards and bar chart.",
+      html: salesChartHtml,
+    },
+    {
+      name: "Stockroom Order Form",
+      uri: "ui://stockroom/order-form.html",
+      description: "Interactive form to place a new Stockroom order.",
+      html: orderFormHtml,
+    },
+  ];
+
+  for (const w of widgets) {
+    server.registerResource(
+      w.name,
+      w.uri,
+      {
+        description: w.description,
+        mimeType: RESOURCE_MIME_TYPE,
+      },
+      async () => ({
+        contents: [
+          {
+            uri: w.uri,
+            mimeType: RESOURCE_MIME_TYPE,
+            text: w.html,
+          },
+        ],
+      }),
+    );
+  }
+
+  server.registerTool(
+    "list_orders",
+    {
+      title: "List Company Orders",
+      description:
+        "List recent orders for the signed-in company with cursor pagination and optional status filter. Renders the interactive Stockroom Orders Table UI.",
+      inputSchema: z.object({
+        status: z.enum(["pending", "paid", "fulfilled", "cancelled"]).optional(),
+        cursor: z.union([z.string().min(1), z.number().int().positive()]).optional(),
+        limit: z.number().int().min(1).max(50).default(10),
+      }),
+      outputSchema: z.object({
+        items: z.array(
+          z.object({
+            order_id: z.union([z.string(), z.number().int()]),
+            customer_name: z.string(),
+            status: z.string(),
+            total_cents: z.number().int(),
+            created_at: z.string(),
+          }),
+        ),
+        nextCursor: z.union([z.string(), z.number().int()]).nullable(),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: { resourceUri: "ui://stockroom/orders-table.html" },
+        "ui/resourceUri": "ui://stockroom/orders-table.html",
+      },
+    },
+    async ({ status, cursor, limit }) => {
+      try {
+        const rows = await runTx((tx) =>
+          tx.query(
+            `SELECT o.order_id, c.name AS customer_name, o.status, o.total_cents, o.created_at::text
+             FROM orders o
+             JOIN customers c ON c.org_id = o.org_id AND c.customer_id = o.customer_id
+             WHERE ($1::text IS NULL OR o.status = $1)
+               AND ($2::text IS NULL OR o.order_id::text < $2::text)
+             ORDER BY o.order_id DESC
+             LIMIT $3`,
+            [status ?? null, cursor != null ? String(cursor) : null, limit + 1],
+          ),
+        );
+        const hasMore = rows.length > limit;
+        const items = (hasMore ? rows.slice(0, limit) : rows).map((r) => ({
+          order_id: Number.isFinite(Number(r.order_id)) ? Number(r.order_id) : String(r.order_id),
+          customer_name: String(r.customer_name),
+          status: String(r.status),
+          total_cents: Number(r.total_cents),
+          created_at: String(r.created_at),
+        }));
+        const nextCursor = hasMore ? items[items.length - 1].order_id : null;
+        return {
+          content: [{ type: "text", text: `Returned ${items.length} order(s).` }],
+          structuredContent: { items, nextCursor },
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Failed to list orders: ${err instanceof Error ? err.message : String(err)}` }],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      title: "Get Sales Summary",
+      description:
+        "Return total orders, total revenue, and breakdown by order status for the signed-in company. Renders the Stockroom Sales Chart UI.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        totalOrders: z.number().int(),
+        totalRevenueCents: z.number().int(),
+        byStatus: z.array(
+          z.object({
+            status: z.string(),
+            order_count: z.number().int(),
+            revenue_cents: z.number().int(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: { resourceUri: "ui://stockroom/sales-chart.html" },
+        "ui/resourceUri": "ui://stockroom/sales-chart.html",
+      },
+    },
+    async () => {
+      try {
+        const rows = await runTx((tx) =>
+          tx.query(
+            `SELECT status, COUNT(*)::int AS order_count, COALESCE(SUM(total_cents), 0)::int AS revenue_cents
+             FROM orders
+             GROUP BY status
+             ORDER BY revenue_cents DESC`,
+          ),
+        );
+        const byStatus = rows.map((r) => ({
+          status: String(r.status),
+          order_count: Number(r.order_count),
+          revenue_cents: Number(r.revenue_cents),
+        }));
+        const totalOrders = byStatus.reduce((sum, b) => sum + b.order_count, 0);
+        const totalRevenueCents = byStatus.reduce((sum, b) => sum + b.revenue_cents, 0);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `${totalOrders} total orders, $${(totalRevenueCents / 100).toFixed(2)} revenue.`,
+            },
+          ],
+          structuredContent: { totalOrders, totalRevenueCents, byStatus },
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Failed to summarize sales: ${err instanceof Error ? err.message : String(err)}` }],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_order",
+    {
+      title: "Create Sales Order",
+      description:
+        "Create a new order for a customer in the signed-in company inside a single transaction. Renders the Stockroom Order Form UI.",
+      inputSchema: z.object({
+        customerId: z.number().int().positive(),
+        items: z
+          .array(
+            z.object({
+              sku: z.string().trim().min(1).max(32),
+              quantity: z.number().int().min(1).max(1000),
+            }),
+          )
+          .min(1)
+          .max(20),
+      }),
+      outputSchema: z.object({
+        orderId: z.union([z.string(), z.number().int()]),
+        totalCents: z.number().int(),
+        status: z.string(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: { resourceUri: "ui://stockroom/order-form.html" },
+        "ui/resourceUri": "ui://stockroom/order-form.html",
+      },
+    },
+    async ({ customerId, items }) => {
+      const { tenant } = getContext();
+      try {
+        const created = await runTx(async (tx) => {
+          const custRows = await tx.query(
+            `SELECT customer_id FROM customers WHERE org_id = $1 AND (customer_id = $2 OR customer_id = $3) LIMIT 1`,
+            [tenant.orgId, String(customerId), `cust-${customerId}`],
+          );
+          const resolvedCustomerId = String(custRows[0]?.customer_id ?? `cust-${customerId}`);
+          const generatedOrderId = `ORD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+          const orderRows = await tx.query(
+            `INSERT INTO orders (org_id, order_id, customer_id, order_date, status, total_cents)
+             VALUES ($1, $2, $3, CURRENT_DATE, 'pending', 0)
+             RETURNING order_id`,
+            [tenant.orgId, generatedOrderId, resolvedCustomerId],
+          );
+          const rawOrderId = orderRows[0]?.order_id ?? generatedOrderId;
+          const orderId = Number.isFinite(Number(rawOrderId)) ? Number(rawOrderId) : String(rawOrderId);
+          let totalCents = 0;
+          let lineNum = 1;
+          for (const item of items) {
+            const prodRows = await tx.query(
+              `SELECT product_id, catalog_price_cents AS unit_price_cents FROM products WHERE org_id = $1 AND sku = $2 LIMIT 1`,
+              [tenant.orgId, item.sku],
+            );
+            const prod = prodRows[0];
+            if (!prod) throw new Error(`Unknown SKU: ${item.sku}`);
+            const unitPrice = Number(prod.unit_price_cents);
+            totalCents += unitPrice * item.quantity;
+            await tx.query(
+              `INSERT INTO order_items (org_id, order_id, line_number, product_id, quantity, unit_price_cents)
+               VALUES ($1, $2, $3, $4, $5, $6)`,
+              [tenant.orgId, orderId, lineNum++, String(prod.product_id), item.quantity, unitPrice],
+            );
+          }
+          await tx.query(`UPDATE orders SET total_cents = $1 WHERE org_id = $2 AND order_id = $3`, [
+            totalCents,
+            tenant.orgId,
+            orderId,
+          ]);
+          return { orderId, totalCents, status: "pending" };
+        });
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Order #${created.orderId} created ($${(created.totalCents / 100).toFixed(2)}).`,
+            },
+          ],
+          structuredContent: created,
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Failed to create order: ${err instanceof Error ? err.message : String(err)}` }],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "index_document",
+    {
+      title: "Index Company Knowledge Document",
+      description:
+        "Chunk a company policy, catalog, or sales SOP by line numbers, generate bge-m3 embeddings on Workers AI, and store them in Neon pgvector under the caller's company.",
+      inputSchema: z.object({
+        docId: z.string().trim().min(1).max(64),
+        title: z.string().trim().min(1).max(160),
+        content: z.string().trim().min(1).max(50000),
+      }),
+      outputSchema: z.object({
+        docId: z.string(),
+        chunksIndexed: z.number().int(),
+        orgId: z.string(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ docId, title, content }) => {
+      const { tenant } = getContext();
+      const chunks = chunkByLines(content);
+      if (chunks.length === 0) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Document content produced no indexable chunks." }],
+        };
+      }
+
+      try {
+        const embeddings = await runEmbed(chunks.map((c) => c.content));
+
+        await runTx(async (tx) => {
+          await tx.query("DELETE FROM document_passages WHERE doc_id = $1", [
+            docId,
+          ]);
+          for (let i = 0; i < chunks.length; i++) {
+            const c = chunks[i];
+            const vecLiteral = formatVectorLiteral(embeddings[i]);
+            await tx.query(
+              `INSERT INTO document_passages
+                 (org_id, doc_id, chunk_index, title, line_start, line_end, content, embedding)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8::vector)`,
+              [
+                tenant.orgId,
+                docId,
+                c.chunkIndex,
+                title,
+                c.lineStart,
+                c.lineEnd,
+                c.content,
+                vecLiteral,
+              ],
+            );
+          }
+        });
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Indexed "${title}" (${docId}) into ${chunks.length} passage(s) for ${tenant.orgId}.`,
+            },
+          ],
+          structuredContent: {
+            docId,
+            chunksIndexed: chunks.length,
+            orgId: tenant.orgId,
+          },
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: `Failed to index document: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "search_knowledge_base",
+    {
+      title: "Search Knowledge Base by Meaning",
+      description:
+        "Search the signed-in company's documents by meaning using pgvector + bge-m3. Returns passages with document and line citations, or abstains if no passage meets the confidence threshold.",
+      inputSchema: z.object({
+        query: z.string().trim().min(2).max(500),
+        topK: z.number().int().min(1).max(10).default(3),
+      }),
+      outputSchema: z.object({
+        abstained: z.boolean(),
+        reason: z.string().optional(),
+        hits: z.array(
+          z.object({
+            docId: z.string(),
+            title: z.string(),
+            lineStart: z.number().int(),
+            lineEnd: z.number().int(),
+            content: z.string(),
+            score: z.number(),
+            citation: z.string(),
+          }),
+        ),
+      }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ query, topK }) => {
+      try {
+        const [queryEmbedding] = await runEmbed([query]);
+        const vecLiteral = formatVectorLiteral(queryEmbedding);
+
+        const rows = await runTx(async (tx) =>
+          tx.query(
+            `SELECT doc_id, title, line_start, line_end, content,
+                    (1 - (embedding <=> $1::vector))::float AS score
+             FROM document_passages
+             ORDER BY embedding <=> $1::vector ASC
+             LIMIT $2`,
+            [vecLiteral, topK],
+          ),
+        );
+
+        const hits: SearchHit[] = rows
+          .map((r) => ({
+            docId: String(r.doc_id),
+            title: String(r.title),
+            lineStart: Number(r.line_start),
+            lineEnd: Number(r.line_end),
+            content: String(r.content),
+            score: Number(r.score),
+            citation: `[${String(r.doc_id)}:L${Number(r.line_start)}-L${Number(r.line_end)}]`,
+          }))
+          .filter((h) => h.score >= ABSTAIN_THRESHOLD);
+
+        if (hits.length === 0) {
+          const reason = `No passage met the minimum similarity threshold (${ABSTAIN_THRESHOLD}). Abstaining rather than guessing.`;
+          return {
+            content: [{ type: "text", text: reason }],
+            structuredContent: { abstained: true, reason, hits: [] },
+          };
+        }
+
+        const summary = hits
+          .map((h) => `${h.citation} (${h.score.toFixed(2)}): ${h.content}`)
+          .join("\n\n");
+
+        return {
+          content: [{ type: "text", text: summary }],
+          structuredContent: { abstained: false, hits },
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: `Knowledge base search failed: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  return server;
+}
+
+const mcpHandler = createMcpHandler(() => createServer(), {
+  route: "/mcp",
+});
+
+export function handleWithRetrievalDeps(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  tenant: TenantContext,
+  deps?: { txExecutor?: TxExecutor; embedder?: Embedder },
+): Promise<Response> {
+  return requestStorage.run(
+    { env, tenant, txExecutor: deps?.txExecutor, embedder: deps?.embedder },
+    () => mcpHandler(request, env, ctx),
+  );
+}
+
+export default {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    const url = new URL(request.url);
+    const origin = url.origin;
+
+    if (
+      url.pathname === "/.well-known/oauth-protected-resource" ||
+      url.pathname === "/.well-known/oauth-protected-resource/mcp"
+    ) {
+      return Response.json({
+        resource: `${origin}/mcp`,
+        authorization_servers: [origin],
+        scopes_supported: ["openid", "profile", "email", "sales:read", "sales:write"],
+        bearer_methods_supported: ["header"],
+      });
+    }
+
+    if (url.pathname === "/.well-known/oauth-authorization-server") {
+      return oauthProviderAuthServerMetadata(createAuth(env, origin))(request);
+    }
+
+    if (url.pathname === "/.well-known/openid-configuration") {
+      return oauthProviderOpenIdConfigMetadata(createAuth(env, origin))(request);
+    }
+
+    if (url.pathname === "/sign-in") {
+      return new Response(renderSignInPage(url.search), {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+    if (url.pathname === "/consent") {
+      return new Response(renderConsentPage(url.search), {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    }
+    if (url.pathname.startsWith("/api/auth")) {
+      return createAuth(env, origin).handler(request);
+    }
+
+    if (url.pathname === "/mcp") {
+      const tenant = await resolveTenantContext(request, env);
+      if (!tenant) {
+        return new Response(JSON.stringify({ error: "unauthorized" }), {
+          status: 401,
+          headers: {
+            "Content-Type": "application/json",
+            "WWW-Authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+          },
+        });
+      }
+      return handleWithRetrievalDeps(request, env, ctx, tenant);
+    }
+
+    return new Response("Not Found", { status: 404 });
+  },
+};
