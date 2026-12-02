@@ -1,0 +1,8 @@
+[
+  { "id": "q1", "prompt": "Show our recent paid orders", "expectedTool": "list_orders" },
+  { "id": "q2", "prompt": "What is our total sales revenue by status?", "expectedTool": "get_sales_summary" },
+  { "id": "q3", "prompt": "What is our company refund policy?", "expectedTool": "search_knowledge_base" },
+  { "id": "q4", "prompt": "Save a draft order for customer 4", "expectedTool": "save_draft_order" },
+  { "id": "q5", "prompt": "Cancel order #88 because customer changed mind", "expectedTool": "cancel_order" },
+  { "id": "q6", "prompt": "Check our recent security audit log", "expectedTool": "get_audit_log" }
+]
