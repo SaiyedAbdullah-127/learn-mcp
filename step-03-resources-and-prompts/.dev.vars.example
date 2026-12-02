@@ -1,0 +1,2 @@
+# Placeholder for local development secrets (never commit .dev.vars)
+# Create a real KV namespace before deploying: npx wrangler kv namespace create NOTES
