@@ -1,0 +1,7 @@
+[
+  { "id": "inv-1", "prompt": "Show low stock items in our warehouse", "expectedTool": "list_inventory" },
+  { "id": "inv-2", "prompt": "Find waterproof shipping labels in the catalog", "expectedTool": "search_catalog" },
+  { "id": "inv-3", "prompt": "Adjust stock for SKU-101 by -5 units", "expectedTool": "adjust_stock" },
+  { "id": "inv-4", "prompt": "Start purchase order approval for PO #55", "expectedTool": "create_po_approval_task" },
+  { "id": "inv-5", "prompt": "Check our company billing quota", "expectedTool": "get_billing_status" }
+]
