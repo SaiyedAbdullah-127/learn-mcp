@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-12",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-22",
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "CONFIG_KV",
+      "id": "ecfe9c64ce724f8a9b633306c9664be3"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-auth",
+      "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "be32aeabdbe44a88b66e4a7641e1c395",
+      "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "be32aeabdbe44a88b66e4a7641e1c395",
+      "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/enterprise"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DRAFT_ORDER_DO",
+        "class_name": "DraftOrderDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "DraftOrderDO"
+      ]
+    }
+  ]
+}
