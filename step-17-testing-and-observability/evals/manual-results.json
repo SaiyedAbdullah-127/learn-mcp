@@ -1,0 +1,452 @@
+[
+  {
+    "id": "q1",
+    "prompt": "Show our recent paid orders",
+    "expectedTool": "list_orders",
+    "claude": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q2",
+    "prompt": "What is our total sales revenue by status?",
+    "expectedTool": "get_sales_summary",
+    "claude": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q3",
+    "prompt": "What is our company refund policy?",
+    "expectedTool": "search_knowledge_base",
+    "claude": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q4",
+    "prompt": "Save a draft order for customer 4",
+    "expectedTool": "save_draft_order",
+    "claude": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q5",
+    "prompt": "Cancel order #88 because customer changed mind",
+    "expectedTool": "cancel_order",
+    "claude": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q6",
+    "prompt": "Check our recent security audit log",
+    "expectedTool": "get_audit_log",
+    "claude": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q7",
+    "prompt": "Create an order for customer 7 with two cases of labels",
+    "expectedTool": "create_order",
+    "claude": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q8",
+    "prompt": "Summarize this month's sales by status",
+    "expectedTool": "get_sales_summary",
+    "claude": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q9",
+    "prompt": "List the last ten orders",
+    "expectedTool": "list_orders",
+    "claude": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q10",
+    "prompt": "Search the knowledge base for our return rules",
+    "expectedTool": "search_knowledge_base",
+    "claude": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q11",
+    "prompt": "Start a draft order for customer 12",
+    "expectedTool": "save_draft_order",
+    "claude": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q12",
+    "prompt": "Cancel order 102 as the customer requested",
+    "expectedTool": "cancel_order",
+    "claude": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q13",
+    "prompt": "Show the audit trail for today",
+    "expectedTool": "get_audit_log",
+    "claude": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q14",
+    "prompt": "Place an order for three cases of labels for customer 9",
+    "expectedTool": "create_order",
+    "claude": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q15",
+    "prompt": "How much revenue did we book this week?",
+    "expectedTool": "get_sales_summary",
+    "claude": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q16",
+    "prompt": "Which orders are still pending?",
+    "expectedTool": "list_orders",
+    "claude": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q17",
+    "prompt": "What does our shipping policy say about returns?",
+    "expectedTool": "search_knowledge_base",
+    "claude": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q18",
+    "prompt": "Save this as a draft order for customer 4",
+    "expectedTool": "save_draft_order",
+    "claude": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q19",
+    "prompt": "Please cancel order 88",
+    "expectedTool": "cancel_order",
+    "claude": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q20",
+    "prompt": "Who changed the order? Check the audit log",
+    "expectedTool": "get_audit_log",
+    "claude": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q21",
+    "prompt": "Create a new order for customer 15",
+    "expectedTool": "create_order",
+    "claude": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q22",
+    "prompt": "Give me a sales summary by status",
+    "expectedTool": "get_sales_summary",
+    "claude": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q23",
+    "prompt": "Show orders for customer 4",
+    "expectedTool": "list_orders",
+    "claude": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q24",
+    "prompt": "Look up the refund policy in the knowledge base",
+    "expectedTool": "search_knowledge_base",
+    "claude": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "search_knowledge_base",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q25",
+    "prompt": "Draft an order for customer 20",
+    "expectedTool": "save_draft_order",
+    "claude": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "save_draft_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q26",
+    "prompt": "Cancel order 301",
+    "expectedTool": "cancel_order",
+    "claude": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "cancel_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q27",
+    "prompt": "Show me the audit log",
+    "expectedTool": "get_audit_log",
+    "claude": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_audit_log",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q28",
+    "prompt": "Add an order for customer 6",
+    "expectedTool": "create_order",
+    "claude": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "create_order",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q29",
+    "prompt": "What are our total sales?",
+    "expectedTool": "get_sales_summary",
+    "claude": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "get_sales_summary",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  },
+  {
+    "id": "q30",
+    "prompt": "List recent orders",
+    "expectedTool": "list_orders",
+    "claude": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "claude.ai (learn-mcp-step-17)"
+    },
+    "chatgpt": {
+      "actualTool": "list_orders",
+      "passed": true,
+      "client": "ChatGPT Plugins (learn-mcp-step-17)"
+    }
+  }
+]
