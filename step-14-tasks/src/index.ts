@@ -7,7 +7,7 @@ import {
 } from "@better-auth/oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { createAuth } from "./auth";
+import { createAuth, ensureOAuthResource, OAUTH_SCOPES } from "./auth";
 import { renderConsentPage, renderSignInPage } from "./auth-pages";
 export { DraftOrderDO } from "./draft-order-do";
 export { OrderApprovalWorkflow } from "./workflows/order-approval";
@@ -1323,17 +1323,173 @@ const mcpHandler = createMcpHandler(() => createServer(), {
   route: "/mcp",
 });
 
-export function handleWithRetrievalDeps(
+export async function handleWithRetrievalDeps(
   request: Request,
   env: Env,
   ctx: ExecutionContext,
   tenant: TenantContext,
   deps?: { txExecutor?: TxExecutor; embedder?: Embedder },
 ): Promise<Response> {
+  if (request.method === "POST") {
+    const clone = request.clone();
+    try {
+      const body = (await clone.json()) as {
+        jsonrpc?: string;
+        id?: string | number | null;
+        method?: string;
+        params?: Record<string, unknown>;
+      };
+      if (body && typeof body.method === "string" && body.method.startsWith("tasks/")) {
+        return requestStorage.run(
+          { env, tenant, txExecutor: deps?.txExecutor, embedder: deps?.embedder },
+          () => handleMcpTaskRpc(body, env, tenant),
+        );
+      }
+      if (
+        body?.method === "tools/call" &&
+        body.params &&
+        typeof body.params === "object" &&
+        "task" in body.params &&
+        body.params.task &&
+        typeof body.params.name === "string"
+      ) {
+        return requestStorage.run(
+          { env, tenant, txExecutor: deps?.txExecutor, embedder: deps?.embedder },
+          () => handleTaskAugmentedToolCall(body, env, tenant),
+        );
+      }
+    } catch {
+      // Fall through to standard MCP handler for non-JSON / malformed payloads
+    }
+  }
   return requestStorage.run(
     { env, tenant, txExecutor: deps?.txExecutor, embedder: deps?.embedder },
     () => mcpHandler(request, env, ctx),
   );
+}
+
+function toWireTask(t: {
+  taskId: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  statusMessage?: string;
+}) {
+  return {
+    taskId: t.taskId,
+    status: t.status,
+    statusMessage: t.statusMessage,
+    createdAt: t.createdAt,
+    lastUpdatedAt: t.updatedAt,
+    ttl: 3600_000,
+    pollInterval: 2000,
+  };
+}
+
+async function handleTaskAugmentedToolCall(
+  body: { id?: string | number | null; params?: Record<string, unknown> },
+  env: Env,
+  tenant: TenantContext,
+): Promise<Response> {
+  const name = String(body.params?.name ?? "");
+  const args = (body.params?.arguments ?? {}) as Record<string, unknown>;
+  const orderId = Number(args.orderId ?? 0);
+  const amountCents = Number(args.amountCents ?? 0);
+  if (name !== "create_order_approval_task" || !Number.isFinite(orderId) || orderId <= 0) {
+    return Response.json({
+      jsonrpc: "2.0",
+      id: body.id ?? null,
+      error: { code: -32602, message: `Task-augmented execution is supported on create_order_approval_task with positive orderId.` },
+    });
+  }
+  const instance = await env.ORDER_APPROVAL_WORKFLOW.create({
+    params: {
+      orderId,
+      amountCents: Number.isFinite(amountCents) && amountCents > 0 ? amountCents : 10000,
+      tenant: buildTenantEnvelope(tenant),
+    },
+  });
+  const taskId = `task-${crypto.randomUUID().slice(0, 8)}`;
+  const now = new Date().toISOString();
+  const record = {
+    taskId,
+    workflowId: instance.id,
+    orgId: tenant.orgId,
+    userId: tenant.userId,
+    title: `Order #${orderId} approval`,
+    status: "input_required" as const,
+    createdAt: now,
+    updatedAt: now,
+    statusMessage: `Waiting for manager approval on Order #${orderId}`,
+  };
+  await saveTask(env.CONFIG_KV, record);
+  return Response.json({
+    jsonrpc: "2.0",
+    id: body.id ?? null,
+    result: { task: toWireTask(record) },
+  });
+}
+
+async function handleMcpTaskRpc(
+  body: { id?: string | number | null; method?: string; params?: Record<string, unknown> },
+  env: Env,
+  tenant: TenantContext,
+): Promise<Response> {
+  const id = body.id ?? null;
+  if (body.method === "tasks/list") {
+    const tasks = await listCompanyTasks(env.CONFIG_KV, tenant);
+    return Response.json({ jsonrpc: "2.0", id, result: { tasks: tasks.map(toWireTask) } });
+  }
+  const taskId = String(body.params?.taskId ?? "");
+  if (!taskId) {
+    return Response.json({
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32602, message: "Missing params.taskId" },
+    });
+  }
+  const task = await loadTask(env.CONFIG_KV, tenant.orgId, taskId);
+  if (!task) {
+    return Response.json({
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32602, message: `Task ${taskId} not found for ${tenant.orgId}.` },
+    });
+  }
+  if (body.method === "tasks/get") {
+    return Response.json({ jsonrpc: "2.0", id, result: toWireTask(task) });
+  }
+  if (body.method === "tasks/result") {
+    return Response.json({
+      jsonrpc: "2.0",
+      id,
+      result: {
+        content: [{ type: "text", text: `Task ${task.taskId} (${task.title}): ${task.status}` }],
+        structuredContent: {
+          taskId: task.taskId,
+          workflowId: task.workflowId,
+          status: task.status,
+          statusMessage: task.statusMessage,
+        },
+        _meta: { "io.modelcontextprotocol/related-task": { taskId: task.taskId } },
+      },
+    });
+  }
+  if (body.method === "tasks/cancel") {
+    const cancelled = {
+      ...task,
+      status: "cancelled" as const,
+      updatedAt: new Date().toISOString(),
+      statusMessage: "Cancelled via MCP tasks/cancel",
+    };
+    await saveTask(env.CONFIG_KV, cancelled);
+    return Response.json({ jsonrpc: "2.0", id, result: toWireTask(cancelled) });
+  }
+  return Response.json({
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `Method not found: ${body.method}` },
+  });
 }
 
 export default {
@@ -1376,6 +1532,9 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/auth")) {
+      if (url.pathname.startsWith("/api/auth/oauth2/authorize")) {
+        await ensureOAuthResource(env.AUTH_DB, origin, OAUTH_SCOPES);
+      }
       return createAuth(env, origin).handler(request);
     }
 

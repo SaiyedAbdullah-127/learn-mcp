@@ -73,4 +73,32 @@ describe("Step 14 MCP Tasks", () => {
     });
     expect(cancelled.result.structuredContent.status).toBe("cancelled");
   });
+
+  it("handles MCP Tasks JSON-RPC protocol (tools/call+task, tasks/get, tasks/list, tasks/result, tasks/cancel)", async () => {
+    const alpha = makeTenant("org-alpha-rpc", "admin");
+    const beta = makeTenant("org-beta-rpc", "admin");
+
+    const started = await mcpCall(alpha, "tools/call", {
+      name: "create_order_approval_task",
+      arguments: { orderId: 888, amountCents: 125000 },
+      task: { ttl: 60000 },
+    });
+    const taskId = started.result.task.taskId as string;
+    expect(started.result.task.status).toBe("input_required");
+
+    const fetched = await mcpCall(alpha, "tasks/get", { taskId });
+    expect(fetched.result.taskId).toBe(taskId);
+
+    const listed = await mcpCall(alpha, "tasks/list", {});
+    expect(listed.result.tasks.some((t: { taskId: string }) => t.taskId === taskId)).toBe(true);
+
+    const payload = await mcpCall(alpha, "tasks/result", { taskId });
+    expect(payload.result.structuredContent.taskId).toBe(taskId);
+
+    const crossTenant = await mcpCall(beta, "tasks/get", { taskId });
+    expect(crossTenant.error.code).toBe(-32602);
+
+    const cancelled = await mcpCall(alpha, "tasks/cancel", { taskId });
+    expect(cancelled.result.status).toBe("cancelled");
+  });
 });
