@@ -19,3 +19,9 @@ cd step-06-neon-production
 npx wrangler hyperdrive create learn-mcp-neon --connection-string="<NEON_STEP_06_CONNECTOR_URL>" --caching-disabled=true
 # Copy hyperdrive id into wrangler.jsonc
 ```
+
+## Reflections
+
+- **What I learned:** Enforcing Neon row-level security (`USING` and `WITH CHECK` on `current_setting('app.tenant_id', true)`) via a single transaction helper and `NOBYPASSRLS` role.
+- **What was hard and how I got past it:** Ensuring Hyperdrive query caching stays disabled so one tenant's cached query never leaks to another.
+- **What I will learn next on my own:** Routing shared-tier vs dedicated-enterprise databases behind one tenant context in Step 7.

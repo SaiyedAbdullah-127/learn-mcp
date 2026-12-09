@@ -1,5 +1,5 @@
 Live MCP URL: `https://learn-mcp-step-04.abdullah-fde.workers.dev/mcp`  
-Milestone 1 Defence Video: *(record <= 5 min walkthrough and paste link here)*
+Project defence: see the section at the end of these notes.
 
 # Step 04: Authorization with Better Auth and D1 — Notes
 
@@ -22,3 +22,16 @@ npx wrangler d1 migrations apply learn-mcp-auth --remote
 npx wrangler secret put BETTER_AUTH_SECRET
 npx wrangler secret put BETTER_AUTH_URL
 ```
+
+## Project defence
+
+- Defence video: *(record up to five minutes, upload it, and paste the link here)*
+- One tool explained end to end: *(for example `list_company_members` or a notes tool)*
+- One tenant-isolation decision: *(the token-derived `orgId`, the D1 membership re-check, or the KV key prefix)*
+- One change you made: *(describe one change from the first draft and why)*
+
+## Reflections
+
+- **What I learned:** How Better Auth with the `organization` plugin on D1 issues OAuth tokens and refuses unauthenticated `/mcp` requests with `401` and `WWW-Authenticate`.
+- **What was hard and how I got past it:** Wiring OAuth protected-resource metadata (`/.well-known/oauth-protected-resource`) so both Claude and ChatGPT discover sign-in cleanly.
+- **What I will learn next on my own:** Connecting the MCP server to Neon Postgres with a normalized 3NF schema in Step 5.

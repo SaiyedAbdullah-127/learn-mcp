@@ -30,3 +30,9 @@ Cloudflare runs multiple Worker isolates across edge locations. Anything stored 
    npm run typecheck
    npm test
    ```
+
+## Reflections
+
+- **What I learned:** Tool names, descriptions, and strict Zod schemas act as the model's API contract, and Workers KV works well for simple note reads.
+- **What was hard and how I got past it:** Returning structured content alongside recoverable errors instead of throwing opaque exceptions.
+- **What I will learn next on my own:** How MCP Resources and Prompts complement tools in Step 3.

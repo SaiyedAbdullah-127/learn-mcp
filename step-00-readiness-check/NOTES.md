@@ -27,3 +27,9 @@ Verified in `D:\PROJECTS-DEV\hackathon-panaversity` (cloned from `https://github
 1. Review `step-00-readiness-check/NOTES.md` in **GitHub Desktop**.
 2. Commit to `main` with message: `step-00: readiness check`.
 3. Create tag `step-00-done` in **History** and click **Push origin**.
+
+## Reflections
+
+- **What I learned:** Verified my local Git, TypeScript, SQL, and HTTP basics before starting the remote MCP server.
+- **What was hard and how I got past it:** Setting up clean fork remotes and separating bootcamp-only credentials from personal keys took care; keeping `.dev.vars` untracked solved it.
+- **What I will learn next on my own:** How Cloudflare Workers host stateless Streamable HTTP MCP endpoints.

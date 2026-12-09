@@ -21,3 +21,9 @@ In a stateless Cloudflare Worker, `sendResourceListChanged()` only reaches clien
 
 ## Why Prompts Are Rare Today vs Skills (Step 10)
 MCP Prompts require the user to pick them manually from a menu. **Skills over MCP** (`skill://` resources, introduced in Step 10) let the model discover and load company procedures automatically when needed, working consistently across clients.
+
+## Reflections
+
+- **What I learned:** How read-only MCP Resources (`uri`) and reusable Prompts fit alongside tools on the same Worker.
+- **What was hard and how I got past it:** Keeping resource URIs deterministic and separating read-only reference data from mutating tool calls.
+- **What I will learn next on my own:** Securing `/mcp` with Better Auth OAuth and per-company organizations in Step 4.

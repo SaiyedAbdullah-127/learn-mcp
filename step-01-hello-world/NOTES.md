@@ -35,3 +35,9 @@ npx wrangler login
 npm run deploy
 ```
 After deployment, copy the printed `*.workers.dev` URL, append `/mcp`, and update the top line of this `NOTES.md`.
+
+## Reflections
+
+- **What I learned:** How `createMcpHandler` exposes a stateless `/mcp` Streamable HTTP endpoint on Cloudflare Workers.
+- **What was hard and how I got past it:** Getting the first remote URL connected in both Claude and ChatGPT without relying on deprecated HTTP+SSE transport.
+- **What I will learn next on my own:** Designing tight Zod input schemas and clear tool annotations in Step 2.

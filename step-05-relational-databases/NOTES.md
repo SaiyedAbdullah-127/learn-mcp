@@ -78,3 +78,9 @@ erDiagram
    npx wrangler secret put BETTER_AUTH_SECRET
    npx wrangler secret put BETTER_AUTH_URL
    ```
+
+## Reflections
+
+- **What I learned:** Normalizing Stockroom's sales tables to 3NF while deliberately copying unit price onto `order_items` so historical orders never drift.
+- **What was hard and how I got past it:** Writing read-only schema and query tools that safely inspect Neon without exposing raw SQL injection surfaces.
+- **What I will learn next on my own:** Using Hyperdrive and Neon row-level security for production multi-tenancy in Step 6.
