@@ -35,7 +35,7 @@ async function mcpCall(
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
 
-  const res = await handleWithRetrievalDeps(req, env, ctx, tenant, {
+  const res = await handleWithRetrievalDeps(req, { ...env, CONFIRMATION_HMAC_SECRET: (env as { CONFIRMATION_HMAC_SECRET?: string }).CONFIRMATION_HMAC_SECRET ?? "vitest-confirmation-hmac-secret-32b" } as typeof env, ctx, tenant, {
     txExecutor: async (_t, fn) =>
       fn({
         query: async (sql) => {

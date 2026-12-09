@@ -64,7 +64,7 @@ describe("learn-mcp-step-08 pgvector retrieval & CI question set", () => {
       }),
     });
 
-    const res = await handleWithRetrievalDeps(req, env, ctx, tenantA, {
+    const res = await handleWithRetrievalDeps(req, { ...env, CONFIRMATION_HMAC_SECRET: (env as { CONFIRMATION_HMAC_SECRET?: string }).CONFIRMATION_HMAC_SECRET ?? "vitest-confirmation-hmac-secret-32b" } as typeof env, ctx, tenantA, {
       embedder: async (texts) =>
         texts.map(() => new Array(EMBEDDING_DIMENSIONS).fill(0.1)),
       txExecutor: async (tenant, fn) => {
@@ -113,7 +113,7 @@ describe("learn-mcp-step-08 pgvector retrieval & CI question set", () => {
       }),
     });
 
-    const res = await handleWithRetrievalDeps(req, env, ctx, tenantA, {
+    const res = await handleWithRetrievalDeps(req, { ...env, CONFIRMATION_HMAC_SECRET: (env as { CONFIRMATION_HMAC_SECRET?: string }).CONFIRMATION_HMAC_SECRET ?? "vitest-confirmation-hmac-secret-32b" } as typeof env, ctx, tenantA, {
       embedder: async (texts) =>
         texts.map(() => new Array(EMBEDDING_DIMENSIONS).fill(0.1)),
       txExecutor: async (_tenant, fn) =>
