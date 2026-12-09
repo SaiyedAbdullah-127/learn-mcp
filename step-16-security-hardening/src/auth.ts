@@ -9,6 +9,41 @@ export interface AuthEnv {
   BETTER_AUTH_URL?: string;
 }
 
+export const OAUTH_SCOPES = ["openid", "profile", "email", "offline_access", "sales:read", "sales:write"] as const;
+
+const ensuredResourceOrigins = new Set<string>();
+
+/**
+ * Ensures the MCP endpoint resource identifier (`${origin}/mcp`) is registered in D1's
+ * `oauthResource` table so RFC 8707 `resource=` parameters never fail with `invalid_target`
+ * on newly provisioned databases.
+ */
+export async function ensureOAuthResource(
+  db: D1Database,
+  origin: string,
+  scopes: readonly string[],
+): Promise<void> {
+  const identifier = `${origin}/mcp`;
+  if (ensuredResourceOrigins.has(identifier)) {
+    return;
+  }
+  const now = new Date().toISOString();
+  await db
+    .prepare(
+      'INSERT OR IGNORE INTO "oauthResource" ("id", "identifier", "name", "allowedScopes", "disabled", "createdAt", "updatedAt") VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)',
+    )
+    .bind(
+      `res-${origin.replace(/[^a-z0-9]/gi, "-")}`,
+      identifier,
+      "Stockroom MCP Server",
+      JSON.stringify(scopes),
+      now,
+      now,
+    )
+    .run();
+  ensuredResourceOrigins.add(identifier);
+}
+
 export function createAuth(env: AuthEnv, origin: string) {
   const baseURL = env.BETTER_AUTH_URL || origin;
 
@@ -32,7 +67,7 @@ export function createAuth(env: AuthEnv, origin: string) {
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         enforcePerClientResources: false,
-        scopes: ["openid", "profile", "email", "offline_access", "sales:read", "sales:write"],
+        scopes: [...OAUTH_SCOPES],
       }),
     ],
     databaseHooks: {

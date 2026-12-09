@@ -7,7 +7,7 @@ import {
 } from "@better-auth/oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { createAuth } from "./auth";
+import { createAuth, ensureOAuthResource, OAUTH_SCOPES } from "./auth";
 import { renderConsentPage, renderSignInPage } from "./auth-pages";
 export { DraftOrderDO } from "./draft-order-do";
 export { OrderApprovalWorkflow } from "./workflows/order-approval";
@@ -18,6 +18,7 @@ import { emitCompanyEvent, pollCompanyEvents } from "./events";
 import {
   appendAuditLog,
   listAuditLogs,
+  resolveConfirmationSecret,
   sealRequestState,
   verifyRequestState,
 } from "./security";
@@ -117,10 +118,11 @@ export function createServer(): McpServer {
       }
 
       if (!confirmationToken || confirm !== true) {
+        const hmacSecret = resolveConfirmationSecret(env as { CONFIRMATION_HMAC_SECRET?: string });
         const requestState = await sealRequestState(tenant, "cancel_order", {
           orderId,
           reason,
-        });
+        }, hmacSecret);
         return {
           content: [
             {
@@ -136,10 +138,11 @@ export function createServer(): McpServer {
         };
       }
 
+      const hmacSecret = resolveConfirmationSecret(env as { CONFIRMATION_HMAC_SECRET?: string });
       const check = await verifyRequestState(confirmationToken, tenant, "cancel_order", {
         orderId,
         reason,
-      });
+      }, hmacSecret);
       if (!check.ok) {
         await appendAuditLog(env.CONFIG_KV, tenant, "cancel_order", `order:${orderId}`, "denied");
         return {
@@ -1611,6 +1614,9 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/auth")) {
+      if (url.pathname.startsWith("/api/auth/oauth2/authorize")) {
+        await ensureOAuthResource(env.AUTH_DB, origin, OAUTH_SCOPES);
+      }
       return createAuth(env, origin).handler(request);
     }
 

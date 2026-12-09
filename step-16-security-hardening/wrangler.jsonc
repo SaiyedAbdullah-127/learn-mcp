@@ -9,14 +9,14 @@
   "kv_namespaces": [
     {
       "binding": "CONFIG_KV",
-      "id": "ecfe9c64ce724f8a9b633306c9664be3"
+      "id": "9c39759f97304cf3994faf7298fbc6f3"
     }
   ],
   "d1_databases": [
     {
       "binding": "AUTH_DB",
-      "database_name": "learn-mcp-auth",
-      "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+      "database_name": "learn-mcp-auth-step-16",
+      "database_id": "95e48675-568a-4aee-845d-9db8b38e6ebb",
       "migrations_dir": "migrations"
     }
   ],
@@ -50,7 +50,7 @@
   ],
   "workflows": [
     {
-      "name": "order-approval-workflow",
+      "name": "order-approval-workflow-step-16",
       "binding": "ORDER_APPROVAL_WORKFLOW",
       "class_name": "OrderApprovalWorkflow"
     }
