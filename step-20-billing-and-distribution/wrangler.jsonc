@@ -9,21 +9,21 @@
   "kv_namespaces": [
     {
       "binding": "CONFIG_KV",
-      "id": "ecfe9c64ce724f8a9b633306c9664be3"
+      "id": "b8a2dc56f3e646a9838e9aa66d0ef005"
     }
   ],
   "d1_databases": [
     {
       "binding": "AUTH_DB",
-      "database_name": "learn-mcp-auth",
-      "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+      "database_name": "learn-mcp-auth-step-20",
+      "database_id": "ca3f7d6a-c23f-4ceb-beb5-44ec106c8e07",
       "migrations_dir": "migrations"
     }
   ],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "be32aeabdbe44a88b66e4a7641e1c395",
+      "id": "200144d8844746fda0f9dce999f1fbd1",
       "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
     },
     {
@@ -50,9 +50,121 @@
   ],
   "workflows": [
     {
-      "name": "order-approval-workflow",
+      "name": "order-approval-workflow-step-20",
       "binding": "ORDER_APPROVAL_WORKFLOW",
       "class_name": "OrderApprovalWorkflow"
     }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "name": "learn-mcp-step-20-staging",
+      "ai": {
+        "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "CONFIG_KV",
+          "id": "ecfe9c64ce724f8a9b633306c9664be3"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "AUTH_DB",
+          "database_name": "learn-mcp-auth",
+          "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "be32aeabdbe44a88b66e4a7641e1c395",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+        },
+        {
+          "binding": "HYPERDRIVE_ENTERPRISE",
+          "id": "be32aeabdbe44a88b66e4a7641e1c395",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/enterprise"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "DRAFT_ORDER_DO",
+            "class_name": "DraftOrderDO"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": [
+            "DraftOrderDO"
+          ]
+        }
+      ],
+      "workflows": [
+        {
+          "name": "order-approval-workflow-staging",
+          "binding": "ORDER_APPROVAL_WORKFLOW",
+          "class_name": "OrderApprovalWorkflow"
+        }
+      ]
+    },
+    "production": {
+      "name": "learn-mcp-step-20",
+      "ai": {
+        "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "CONFIG_KV",
+          "id": "ecfe9c64ce724f8a9b633306c9664be3"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "AUTH_DB",
+          "database_name": "learn-mcp-auth",
+          "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "be32aeabdbe44a88b66e4a7641e1c395",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+        },
+        {
+          "binding": "HYPERDRIVE_ENTERPRISE",
+          "id": "be32aeabdbe44a88b66e4a7641e1c395",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/enterprise"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "DRAFT_ORDER_DO",
+            "class_name": "DraftOrderDO"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": [
+            "DraftOrderDO"
+          ]
+        }
+      ],
+      "workflows": [
+        {
+          "name": "order-approval-workflow-production",
+          "binding": "ORDER_APPROVAL_WORKFLOW",
+          "class_name": "OrderApprovalWorkflow"
+        }
+      ]
+    }
+  }
 }

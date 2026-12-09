@@ -7,7 +7,7 @@ import {
 } from "@better-auth/oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { createAuth } from "./auth";
+import { createAuth, ensureOAuthResource, OAUTH_SCOPES } from "./auth";
 import { renderConsentPage, renderSignInPage } from "./auth-pages";
 export { DraftOrderDO } from "./draft-order-do";
 export { OrderApprovalWorkflow } from "./workflows/order-approval";
@@ -18,14 +18,16 @@ import { emitCompanyEvent, pollCompanyEvents } from "./events";
 import {
   appendAuditLog,
   listAuditLogs,
+  resolveConfirmationSecret,
   sealRequestState,
   verifyRequestState,
 } from "./security";
 import {
-  activateCompanyPlan,
-  createStripeCheckoutElicitation,
+  createStripeCheckoutSession,
   getCompanyBilling,
+  handleStripeWebhook,
   incrementUsageAndCheckQuota,
+  type StripeEnv,
 } from "./billing";
 import {
   COMPANY_PLAYBOOK_URI,
@@ -61,6 +63,8 @@ interface RequestContext {
   tenant: TenantContext;
   txExecutor?: TxExecutor;
   embedder?: Embedder;
+  origin?: string;
+  stripeFetch?: typeof fetch;
 }
 
 const requestStorage = new AsyncLocalStorage<RequestContext>();
@@ -138,16 +142,15 @@ export function createServer(): McpServer {
     {
       title: "Upgrade Company Plan (Stripe Test Mode)",
       description:
-        "Admin-only: initiate a Stripe Test Mode checkout via URL-mode elicitation (returns input_required + checkoutUrl + HMAC-sealed requestState), or finalize upgrade when confirmationToken is provided.",
+        "Admin-only: initiate a Stripe Test Mode checkout session via URL-mode elicitation. The company plan upgrades only after Stripe completes payment and delivers a verified webhook to /webhooks/stripe.",
       inputSchema: z.object({
         targetPlan: z.enum(["pro", "enterprise"]),
-        confirmationToken: z.string().optional(),
       }),
       outputSchema: z.object({
-        status: z.enum(["input_required", "activated"]),
+        status: z.literal("input_required"),
         plan: z.enum(["free", "pro", "enterprise"]),
-        checkoutUrl: z.string().optional(),
-        requestState: z.string().optional(),
+        sessionId: z.string(),
+        checkoutUrl: z.string(),
       }),
       annotations: {
         readOnlyHint: false,
@@ -156,8 +159,8 @@ export function createServer(): McpServer {
         openWorldHint: true,
       },
     },
-    async ({ targetPlan, confirmationToken }) => {
-      const { env, tenant } = getContext();
+    async ({ targetPlan }) => {
+      const { env, tenant, origin, stripeFetch } = getContext();
       if (!["owner", "admin"].includes(tenant.role)) {
         return {
           isError: true,
@@ -165,52 +168,67 @@ export function createServer(): McpServer {
         };
       }
 
-      if (!confirmationToken) {
-        const { checkoutUrl, requestState } = await createStripeCheckoutElicitation(
-          tenant,
-          targetPlan,
-        );
+      const stripeEnv = env as unknown as StripeEnv;
+      const missingStripe =
+        !stripeEnv.STRIPE_SECRET_KEY?.trim() ||
+        !(targetPlan === "enterprise"
+          ? stripeEnv.STRIPE_ENTERPRISE_PRICE_ID?.trim()
+          : stripeEnv.STRIPE_PRO_PRICE_ID?.trim());
+
+      if (missingStripe) {
+        const baseOrigin = origin ?? "https://learn-mcp-step-20.abdullah-fde.workers.dev";
+        const setupUrl = `${baseOrigin}/billing/setup?plan=${targetPlan}`;
+        const current = await getCompanyBilling(env.CONFIG_KV, tenant.orgId);
         return {
           content: [
             {
               type: "text",
-              text: `Open Stripe Test Checkout to upgrade ${tenant.orgId} to ${targetPlan}: ${checkoutUrl}`,
+              text: `Stripe Test Mode keys are not configured yet. Your company (${tenant.orgId}) remains on the Basic (${current.plan}) plan (${current.dailyLimit} calls/day). View setup status: ${setupUrl}`,
             },
           ],
           structuredContent: {
             status: "input_required" as const,
-            plan: (await getCompanyBilling(env.CONFIG_KV, tenant.orgId)).plan,
-            checkoutUrl,
-            requestState,
+            plan: current.plan,
+            sessionId: "stripe_keys_not_configured",
+            checkoutUrl: setupUrl,
           },
         };
       }
 
-      const res = await activateCompanyPlan(
-        env.CONFIG_KV,
-        tenant,
-        targetPlan,
-        confirmationToken,
-      );
-      if (!res.ok) {
+      try {
+        const { sessionId, checkoutUrl } = await createStripeCheckoutSession(
+          env,
+          tenant,
+          targetPlan,
+          origin ?? "https://learn-mcp-step-20.abdullah-fde.workers.dev",
+          stripeFetch,
+        );
+        const current = await getCompanyBilling(env.CONFIG_KV, tenant.orgId);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Open Stripe Test Checkout to upgrade ${tenant.orgId} to ${targetPlan}: ${checkoutUrl} (Session ${sessionId}). Your plan will upgrade automatically once Stripe's verified webhook arrives.`,
+            },
+          ],
+          structuredContent: {
+            status: "input_required" as const,
+            plan: current.plan,
+            sessionId,
+            checkoutUrl,
+          },
+        };
+      } catch (err) {
         return {
           isError: true,
-          content: [{ type: "text", text: `Billing activation failed: ${res.reason}` }],
+          content: [
+            {
+              type: "text",
+              text: `Stripe Checkout failed: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          ],
         };
       }
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Upgraded ${tenant.orgId} to ${res.billing.plan} (${res.billing.dailyLimit} calls/day).`,
-          },
-        ],
-        structuredContent: {
-          status: "activated" as const,
-          plan: res.billing.plan,
-        },
-      };
     },
   );
 
@@ -369,10 +387,11 @@ export function createServer(): McpServer {
       }
 
       if (!confirmationToken || confirm !== true) {
+        const hmacSecret = resolveConfirmationSecret(env as { CONFIRMATION_HMAC_SECRET?: string });
         const requestState = await sealRequestState(tenant, "cancel_order", {
           orderId,
           reason,
-        });
+        }, hmacSecret);
         return {
           content: [
             {
@@ -388,10 +407,11 @@ export function createServer(): McpServer {
         };
       }
 
+      const hmacSecret = resolveConfirmationSecret(env as { CONFIRMATION_HMAC_SECRET?: string });
       const check = await verifyRequestState(confirmationToken, tenant, "cancel_order", {
         orderId,
         reason,
-      });
+      }, hmacSecret);
       if (!check.ok) {
         await appendAuditLog(env.CONFIG_KV, tenant, "cancel_order", `order:${orderId}`, "denied");
         return {
@@ -1815,10 +1835,18 @@ export function handleWithRetrievalDeps(
   env: Env,
   ctx: ExecutionContext,
   tenant: TenantContext,
-  deps?: { txExecutor?: TxExecutor; embedder?: Embedder },
+  deps?: { txExecutor?: TxExecutor; embedder?: Embedder; stripeFetch?: typeof fetch },
 ): Promise<Response> {
+  const origin = new URL(request.url).origin;
   return requestStorage.run(
-    { env, tenant, txExecutor: deps?.txExecutor, embedder: deps?.embedder },
+    {
+      env,
+      tenant,
+      txExecutor: deps?.txExecutor,
+      embedder: deps?.embedder,
+      origin,
+      stripeFetch: deps?.stripeFetch,
+    },
     () => mcpHandler(request, env, ctx),
   );
 }
@@ -1831,6 +1859,56 @@ export default {
   ): Promise<Response> {
     const url = new URL(request.url);
     const origin = url.origin;
+
+    if (url.pathname === "/webhooks/stripe" && request.method === "POST") {
+      return handleStripeWebhook(request, env);
+    }
+
+    if (url.pathname === "/billing/setup") {
+      const plan = url.searchParams.get("plan") === "enterprise" ? "Enterprise" : "Pro";
+      return new Response(
+        `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Stockroom Billing Setup</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b1020; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    .card { max-width: 460px; padding: 28px; border-radius: 16px; background: #131b31; border: 1px solid #263354; box-shadow: 0 20px 50px rgba(0,0,0,.45); text-align: center; }
+    .spinner { width: 40px; height: 40px; margin: 0 auto 18px; border: 3px solid #263354; border-top-color: #60a5fa; border-radius: 50%; animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 { font-size: 1.2rem; margin: 0 0 10px; color: #f8fafc; }
+    p { font-size: 0.94rem; line-height: 1.5; color: #94a3b8; margin: 0 0 14px; }
+    code { display: block; text-align: left; background: #0b1020; border: 1px solid #263354; padding: 10px 12px; border-radius: 8px; font-size: 0.8rem; color: #93c5fd; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="spinner" aria-hidden="true"></div>
+    <h1>Stripe Keys Not Configured Yet</h1>
+    <p>Upgrading to <strong>${plan}</strong> is currently paused because Stripe Test Mode secrets have not been added to this Worker yet. You remain on the <strong>Basic (Free)</strong> plan.</p>
+    <code>wrangler secret put STRIPE_SECRET_KEY<br/>wrangler secret put STRIPE_WEBHOOK_SECRET<br/>wrangler secret put STRIPE_PRO_PRICE_ID<br/>wrangler secret put STRIPE_ENTERPRISE_PRICE_ID</code>
+  </div>
+</body>
+</html>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    }
+
+    if (url.pathname === "/billing/success") {
+      return new Response(
+        "<html><body><h1>Payment Received</h1><p>Your Stockroom plan will update as soon as Stripe confirms the webhook. Return to Claude or ChatGPT and run get_billing_status.</p></body></html>",
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    }
+
+    if (url.pathname === "/billing/cancel") {
+      return new Response(
+        "<html><body><h1>Checkout Cancelled</h1><p>No charge was made. Return to Claude or ChatGPT whenever you are ready.</p></body></html>",
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      );
+    }
 
     if (
       url.pathname === "/.well-known/oauth-protected-resource" ||
@@ -1863,6 +1941,9 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/auth")) {
+      if (url.pathname.startsWith("/api/auth/oauth2/authorize")) {
+        await ensureOAuthResource(env.AUTH_DB, origin, OAUTH_SCOPES);
+      }
       return createAuth(env, origin).handler(request);
     }
 

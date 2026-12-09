@@ -18,7 +18,13 @@ export interface AuditEntry {
   timestamp: string;
 }
 
-const DEFAULT_DEV_HMAC_SECRET = "stockroom-dev-hmac-secret-change-in-prod";
+export function resolveConfirmationSecret(env: { CONFIRMATION_HMAC_SECRET?: string }): string {
+  const secret = env.CONFIRMATION_HMAC_SECRET?.trim();
+  if (!secret) {
+    throw new Error("CONFIRMATION_HMAC_SECRET secret is not configured.");
+  }
+  return secret;
+}
 
 async function importHmacKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey(
@@ -54,9 +60,10 @@ export async function sealRequestState(
   tenant: TenantContext,
   tool: string,
   args: unknown,
-  secret = DEFAULT_DEV_HMAC_SECRET,
+  secret: string,
   ttlMs = 5 * 60_000,
 ): Promise<string> {
+  if (!secret?.trim()) throw new Error("CONFIRMATION_HMAC_SECRET is required.");
   const payload: SealedStatePayload = {
     orgId: tenant.orgId,
     userId: tenant.userId,
@@ -77,8 +84,9 @@ export async function verifyRequestState(
   tenant: TenantContext,
   tool: string,
   args: unknown,
-  secret = DEFAULT_DEV_HMAC_SECRET,
+  secret: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!secret?.trim()) return { ok: false, reason: "Confirmation secret is not configured." };
   const parts = token.split(".");
   if (parts.length !== 2) return { ok: false, reason: "Malformed confirmation token." };
   const [payloadB64, sigB64] = parts;
