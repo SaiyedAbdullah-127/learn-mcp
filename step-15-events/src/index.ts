@@ -7,14 +7,14 @@ import {
 } from "@better-auth/oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { createAuth } from "./auth";
+import { createAuth, ensureOAuthResource, OAUTH_SCOPES } from "./auth";
 import { renderConsentPage, renderSignInPage } from "./auth-pages";
 export { DraftOrderDO } from "./draft-order-do";
 export { OrderApprovalWorkflow } from "./workflows/order-approval";
 import { doName, buildTenantEnvelope, kvKey } from "./tenant";
 import { processBulkImportBatch, type BulkImportMessage } from "./bulk-import";
 import { listCompanyTasks, loadTask, saveTask } from "./tasks";
-import { emitCompanyEvent, pollCompanyEvents } from "./events";
+import { emitCompanyEvent, pollCompanyEvents, type StockroomEventType } from "./events";
 import {
   COMPANY_PLAYBOOK_URI,
   SHARED_MONTHLY_SALES_REVIEW_MD,
@@ -118,60 +118,84 @@ export function createServer(): McpServer {
     },
   );
 
-  server.registerTool(
-    "poll_events",
-    {
-      title: "Poll Company Events",
-      description:
-        "Read recent tenant-scoped MCP events after sinceSeq for the signed-in company.",
-      inputSchema: z.object({
-        sinceSeq: z.number().int().min(0).default(0),
-        types: z
-          .array(z.enum(["order.created", "order.approved", "order.cancelled", "inventory.low"]))
-          .optional(),
-      }),
-      outputSchema: z.object({
-        cacheScope: z.literal("private"),
-        events: z.array(
-          z.object({
-            seq: z.number().int(),
-            eventId: z.string(),
-            type: z.string(),
-            timestamp: z.string(),
-          }),
-        ),
-      }),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-      _meta: { cacheScope: "private" },
-    },
-    async ({ sinceSeq, types }) => {
-      const { env, tenant } = getContext();
-      const events = await pollCompanyEvents(env.CONFIG_KV, tenant.orgId, sinceSeq, types);
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Returned ${events.length} event(s) for ${tenant.orgId} since seq ${sinceSeq}.`,
-          },
-        ],
-        structuredContent: {
-          cacheScope: "private" as const,
-          events: events.map((e) => ({
-            seq: e.seq,
-            eventId: e.eventId,
-            type: e.type,
-            timestamp: e.timestamp,
-          })),
+  async function handlePollEvents({
+    sinceSeq,
+    types,
+  }: {
+    sinceSeq: number;
+    types?: StockroomEventType[];
+  }) {
+    const { env, tenant } = getContext();
+    const events = await pollCompanyEvents(env.CONFIG_KV, tenant.orgId, sinceSeq, types);
+    return {
+      content: [
+        {
+          type: "text" as const,
+          text: `Returned ${events.length} event(s) for ${tenant.orgId} since seq ${sinceSeq}.`,
         },
+      ],
+      structuredContent: {
+        cacheScope: "private" as const,
+        events: events.map((e) => ({
+          seq: e.seq,
+          eventId: e.eventId,
+          type: e.type,
+          timestamp: e.timestamp,
+        })),
+      },
+      _meta: { cacheScope: "private" as const },
+    };
+  }
+
+  const pollEventsInput = z.object({
+    sinceSeq: z.number().int().min(0).default(0),
+    types: z
+      .array(z.enum(["order.created", "order.approved", "order.cancelled", "inventory.low"]))
+      .optional(),
+  });
+  const pollEventsOutput = z.object({
+    cacheScope: z.literal("private"),
+    events: z.array(
+      z.object({
+        seq: z.number().int(),
+        eventId: z.string(),
+        type: z.string(),
+        timestamp: z.string(),
+      }),
+    ),
+  });
+  const pollEventsAnnotations = {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  };
+
+  for (const [name, title, description] of [
+    [
+      "poll_events",
+      "Poll Company Events",
+      "Read recent tenant-scoped MCP events after sinceSeq for the signed-in company.",
+    ],
+    [
+      "list_recent_events",
+      "List Recent Company Events",
+      "List recent tenant-scoped MCP events for the signed-in company. Alias of poll_events; sinceSeq defaults to 0.",
+    ],
+  ] as const) {
+    server.registerTool(
+      name,
+      {
+        title,
+        description,
+        inputSchema: pollEventsInput,
+        outputSchema: pollEventsOutput,
+        annotations: pollEventsAnnotations,
         _meta: { cacheScope: "private" },
-      };
-    },
-  );
+      },
+      handlePollEvents,
+    );
+  }
 
   server.registerTool(
     "create_order_approval_task",
@@ -1474,6 +1498,9 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/auth")) {
+      if (url.pathname.startsWith("/api/auth/oauth2/authorize")) {
+        await ensureOAuthResource(env.AUTH_DB, origin, OAUTH_SCOPES);
+      }
       return createAuth(env, origin).handler(request);
     }
 
