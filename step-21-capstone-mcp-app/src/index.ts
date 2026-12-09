@@ -7,7 +7,7 @@ import {
 } from "@better-auth/oauth-provider";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
-import { createAuth } from "./auth";
+import { createAuth, ensureOAuthResource, OAUTH_SCOPES } from "./auth";
 import { renderConsentPage, renderSignInPage } from "./auth-pages";
 import { getCompanyBilling, incrementUsageAndCheckQuota } from "./billing";
 import {
@@ -18,6 +18,7 @@ import {
 } from "./retrieval";
 import {
   appendAuditLog,
+  resolveConfirmationSecret,
   sealRequestState,
   verifyRequestState,
 } from "./security";
@@ -278,11 +279,12 @@ export function createServer(): McpServer {
         };
       }
       if (!confirmationToken || confirm !== true) {
+        const hmacSecret = resolveConfirmationSecret(env as { CONFIRMATION_HMAC_SECRET?: string });
         const requestState = await sealRequestState(tenant, "adjust_stock", {
           sku,
           delta,
           reason,
-        });
+        }, hmacSecret);
         return {
           content: [
             {
@@ -297,11 +299,12 @@ export function createServer(): McpServer {
           },
         };
       }
+      const hmacSecret = resolveConfirmationSecret(env as { CONFIRMATION_HMAC_SECRET?: string });
       const check = await verifyRequestState(confirmationToken, tenant, "adjust_stock", {
         sku,
         delta,
         reason,
-      });
+      }, hmacSecret);
       if (!check.ok) {
         await appendAuditLog(env.CONFIG_KV, tenant, "adjust_stock", sku, "denied");
         return {
@@ -614,6 +617,9 @@ export default {
       });
     }
     if (url.pathname.startsWith("/api/auth")) {
+      if (url.pathname.startsWith("/api/auth/oauth2/authorize")) {
+        await ensureOAuthResource(env.AUTH_DB, origin, OAUTH_SCOPES);
+      }
       return createAuth(env, origin).handler(request);
     }
     if (url.pathname === "/mcp") {

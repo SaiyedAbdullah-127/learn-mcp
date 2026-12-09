@@ -63,10 +63,14 @@ export async function incrementUsageAndCheckQuota(
 export async function createStripeCheckoutElicitation(
   tenant: TenantContext,
   targetPlan: "pro" | "enterprise",
+  hmacSecret: string,
 ): Promise<{ checkoutUrl: string; requestState: string }> {
-  const requestState = await sealRequestState(tenant, "create_checkout_session", {
-    targetPlan,
-  });
+  const requestState = await sealRequestState(
+    tenant,
+    "create_checkout_session",
+    { targetPlan },
+    hmacSecret,
+  );
   // Stripe Test Mode checkout link format (sandboxed URL-mode elicitation)
   const checkoutUrl = `https://checkout.stripe.com/c/pay/cs_test_${encodeURIComponent(
     tenant.orgId,
@@ -79,12 +83,14 @@ export async function activateCompanyPlan(
   tenant: TenantContext,
   targetPlan: "pro" | "enterprise",
   confirmationToken: string,
+  hmacSecret: string,
 ): Promise<{ ok: true; billing: CompanyBillingState } | { ok: false; reason: string }> {
   const check = await verifyRequestState(
     confirmationToken,
     tenant,
     "create_checkout_session",
     { targetPlan },
+    hmacSecret,
   );
   if (!check.ok) return check;
 

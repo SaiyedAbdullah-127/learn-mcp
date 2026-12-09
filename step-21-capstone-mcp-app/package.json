@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "deploy:staging": "wrangler deploy --name learn-mcp-step-19-staging",
-    "deploy:prod": "wrangler deploy --name learn-mcp-step-19-prod",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:prod": "wrangler deploy --env production",
     "build:widgets": "node scripts/build-widgets.mjs",
     "typecheck": "wrangler types && tsc",
     "test": "vitest run",

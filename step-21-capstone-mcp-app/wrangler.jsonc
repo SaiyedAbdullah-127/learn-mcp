@@ -6,7 +6,10 @@
   "rules": [
     {
       "type": "Text",
-      "globs": ["**/*.html", "**/*.sql"],
+      "globs": [
+        "**/*.html",
+        "**/*.sql"
+      ],
       "fallthrough": true
     }
   ],
@@ -16,14 +19,14 @@
   "kv_namespaces": [
     {
       "binding": "CONFIG_KV",
-      "id": "ecfe9c64ce724f8a9b633306c9664be3"
+      "id": "78a2c464a4c7493798e6036e4a621028"
     }
   ],
   "d1_databases": [
     {
       "binding": "AUTH_DB",
-      "database_name": "learn-mcp-auth",
-      "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+      "database_name": "learn-mcp-auth-step-21",
+      "database_id": "2ca4d9c3-2dad-4f2d-bf10-aaf7b67b66b8",
       "migrations_dir": "migrations"
     }
   ],
@@ -35,7 +38,7 @@
     },
     {
       "binding": "HYPERDRIVE_ENTERPRISE",
-      "id": "208c3acc66d94f76aa0a7a5110557567",
+      "id": "be32aeabdbe44a88b66e4a7641e1c395",
       "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/enterprise"
     }
   ],
@@ -50,7 +53,9 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["DraftOrderDO"]
+      "new_sqlite_classes": [
+        "DraftOrderDO"
+      ]
     }
   ],
   "workflows": [
@@ -59,5 +64,137 @@
       "binding": "PO_APPROVAL_WORKFLOW",
       "class_name": "PurchaseOrderWorkflow"
     }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "name": "learn-mcp-step-21-staging",
+      "rules": [
+        {
+          "type": "Text",
+          "globs": [
+            "**/*.html",
+            "**/*.sql"
+          ],
+          "fallthrough": true
+        }
+      ],
+      "ai": {
+        "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "CONFIG_KV",
+          "id": "ecfe9c64ce724f8a9b633306c9664be3"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "AUTH_DB",
+          "database_name": "learn-mcp-auth",
+          "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "208c3acc66d94f76aa0a7a5110557567",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+        },
+        {
+          "binding": "HYPERDRIVE_ENTERPRISE",
+          "id": "208c3acc66d94f76aa0a7a5110557567",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/enterprise"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "DRAFT_ORDER_DO",
+            "class_name": "DraftOrderDO"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": [
+            "DraftOrderDO"
+          ]
+        }
+      ],
+      "workflows": [
+        {
+          "name": "po-approval-workflow-staging",
+          "binding": "PO_APPROVAL_WORKFLOW",
+          "class_name": "PurchaseOrderWorkflow"
+        }
+      ]
+    },
+    "production": {
+      "name": "learn-mcp-step-21",
+      "rules": [
+        {
+          "type": "Text",
+          "globs": [
+            "**/*.html",
+            "**/*.sql"
+          ],
+          "fallthrough": true
+        }
+      ],
+      "ai": {
+        "binding": "AI"
+      },
+      "kv_namespaces": [
+        {
+          "binding": "CONFIG_KV",
+          "id": "ecfe9c64ce724f8a9b633306c9664be3"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "AUTH_DB",
+          "database_name": "learn-mcp-auth",
+          "database_id": "f7602d1e-2ad5-4e49-8d69-a424513b2b90",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "208c3acc66d94f76aa0a7a5110557567",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
+        },
+        {
+          "binding": "HYPERDRIVE_ENTERPRISE",
+          "id": "208c3acc66d94f76aa0a7a5110557567",
+          "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/enterprise"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "DRAFT_ORDER_DO",
+            "class_name": "DraftOrderDO"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": [
+            "DraftOrderDO"
+          ]
+        }
+      ],
+      "workflows": [
+        {
+          "name": "po-approval-workflow-production",
+          "binding": "PO_APPROVAL_WORKFLOW",
+          "class_name": "PurchaseOrderWorkflow"
+        }
+      ]
+    }
+  }
 }

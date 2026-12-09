@@ -38,7 +38,17 @@ async function mcpCall(
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
 
-  const res = await handleWithInventoryDeps(req, env, ctx, tenant, {
+  const res = await handleWithInventoryDeps(
+    req,
+    {
+      ...env,
+      CONFIRMATION_HMAC_SECRET:
+        (env as { CONFIRMATION_HMAC_SECRET?: string }).CONFIRMATION_HMAC_SECRET ??
+        "vitest-confirmation-hmac-secret-32b",
+    } as typeof env,
+    ctx,
+    tenant,
+    {
     embedder: async () => [Array.from({ length: 1024 }, (_, i) => (i === 0 ? 1 : 0))],
     txExecutor: async (_t, fn) =>
       fn({
